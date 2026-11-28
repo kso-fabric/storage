@@ -1,22 +1,19 @@
 package cz.kso.fabric.storage.services;
 
 import cz.kso.fabric.storage.api.model.CreateDirectoryRequest;
-import cz.kso.fabric.storage.api.model.DirectoryListResponse;
-import cz.kso.fabric.storage.api.model.DirectoryMetadata;
-import cz.kso.fabric.storage.api.model.UpdateItemRequest;
-import cz.kso.fabric.storage.entities.DirectoryEntity;
-import cz.kso.fabric.storage.entities.MetadataEntity;
+import cz.kso.fabric.storage.api.model.ItemDTO;
+import cz.kso.fabric.storage.api.model.ItemListDTO;
+import cz.kso.fabric.storage.api.model.UpdateDirectoryRequest;
+import cz.kso.fabric.storage.entities.enums.ItemTypeDb;
 import cz.kso.fabric.storage.exceptions.BadRequestException;
 import cz.kso.fabric.storage.exceptions.ConflictException;
 import cz.kso.fabric.storage.exceptions.NotFoundException;
-import cz.kso.fabric.storage.mappers.DirectoryMapper;
-import cz.kso.fabric.storage.repositories.DirectoryRepository;
-import cz.kso.fabric.storage.repositories.FileRepository;
+import cz.kso.fabric.storage.mappers.ItemMapper;
+import cz.kso.fabric.storage.repositories.ItemRepository;
 import cz.kso.fabric.storage.utils.MapperUtils;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,96 +22,52 @@ import java.util.UUID;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class DirectoryService {
 
-    private final DirectoryRepository directoryRepository;
-    private final FileRepository fileRepository;
+    private final ItemRepository itemRepository;
+    private final ItemService itemService;
     private final FileService fileService;
-    private final MapperUtils mapperUtils;
 
-    public DirectoryService(DirectoryRepository directoryRepository, FileRepository fileRepository, FileService fileService, MapperUtils mapperUtils) {
-        this.directoryRepository = directoryRepository;
-        this.fileRepository = fileRepository;
-        this.fileService = fileService;
-        this.mapperUtils = mapperUtils;
+    public ItemListDTO listDirectories(UUID directoryId, Integer limit, Integer page) {
+        return itemService.listItems(directoryId, ItemTypeDb.DIRECTORY, limit, page);
     }
 
-    @Transactional(readOnly = true)
-    public DirectoryListResponse listDirectories(UUID directoryId, Integer limit, Integer offset) {
-        log.info("Listing directories with limit: {}, offset: {}, directoryId: {}", limit, offset, directoryId);
-        // TODO authorization
-        var pageable = PageRequest.of(
-                offset / limit,
-                limit,
-                Sort.by(Sort.Order.asc("name"),
-                        Sort.Order.asc("id"))
-        );
-
-        Page<DirectoryEntity> entities;
-        if (directoryId == null) {
-            entities = directoryRepository.findByParentIdNull(pageable);
-        } else {
-            entities = directoryRepository.findByParent_Id(directoryId, pageable);
-        }
-
-        var resp = new DirectoryListResponse();
-        resp.setTotal(entities.getTotalElements());;
-        for (var entity : entities) {
-            resp.addDirectoriesItem(DirectoryMapper.toDto(entity));
-        }
-
-        return resp;
+    public ItemDTO getDirectory(UUID id) {
+        return itemService.getItem(id, ItemTypeDb.DIRECTORY);
     }
 
     @Transactional
-    public DirectoryMetadata createDirectory(CreateDirectoryRequest request) {
-        var parentDirId = request.getParentId();
-        log.info("Creating new directory in {}", parentDirId);
-
-        // TODO authorization
-
-        DirectoryEntity parentDir = null;
-        if (parentDirId != null) {
-            parentDir = directoryRepository.findById(parentDirId)
-                    .orElseThrow(() -> new NotFoundException("Directory", parentDirId));
-        }
-
-        var dirEntity = new DirectoryEntity();
-        dirEntity.setName(request.getName());
-        dirEntity.setParent(parentDir);
-        dirEntity.setMetadata(new MetadataEntity());
-
-        dirEntity = directoryRepository.saveAndFlush(dirEntity);
+    public ItemDTO createDirectory(CreateDirectoryRequest request) {
+        var dirEntity = itemService.createItem(request.getName(),
+                                               request.getParentId(),
+                                               ItemTypeDb.DIRECTORY);
+        dirEntity = itemRepository.saveAndFlush(dirEntity);
 
         log.info("New directory created: {}", dirEntity.getId());
-        return DirectoryMapper.toDto(dirEntity);
-    }
-
-    @Transactional(readOnly = true)
-    public DirectoryMetadata getDirectory(UUID id) {
-        log.info("Getting directory: {}", id);
-
-        var dirEntity = directoryRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Directory", id));
-
-        return DirectoryMapper.toDto(dirEntity);
+        return ItemMapper.toDto(dirEntity);
     }
 
     @Transactional
-    public DirectoryMetadata updateDirectory(UUID id, UpdateItemRequest request) {
+    public ItemDTO updateDirectory(UUID id, UpdateDirectoryRequest request) {
         log.info("Updating directory: {}", id);
         // TODO authorization
-        var dirEntity = directoryRepository.findById(id)
+        var dirEntity = itemRepository.findDirectoryById(id)
                 .orElseThrow(() -> new NotFoundException("Directory", id));
 
-        MapperUtils.applyIfPresent(request.getName(), dirEntity::setName);
-        mapperUtils.updateDirectoryIfPresent(request.getDirectoryId(), dirEntity::setParent);
-        mapperUtils.updateMetadataIfPresent(request, dirEntity);
+        itemService.updateItem(dirEntity,
+                               request.getName(),
+                               request.getParentId(),
+                               request.getAdditionalData());
 
-        return DirectoryMapper.toDto(dirEntity);
+        return ItemMapper.toDto(dirEntity);
     }
 
     public void deleteDirectory(UUID id, Boolean recursive) throws IOException {
+        deleteDirectory(id, recursive, true);
+    }
+
+    public void deleteDirectory(UUID id, Boolean recursive, boolean updateDirSizes) throws IOException {
         log.info("Deleting directory: {}", id);
 
         // TODO authorization
@@ -123,13 +76,10 @@ public class DirectoryService {
             throw new BadRequestException("Cannot delete root directory");
         }
 
-        if (!directoryRepository.existsById(id)) {
-            throw new NotFoundException("Directory", id);
-        }
+        var item = itemRepository.findDirectoryById(id)
+                .orElseThrow(() -> new NotFoundException("Directory", id));
 
-        var hasItems = directoryRepository.existsByParent_Id(id) || fileRepository.existsByDirectory_Id(id);
-
-        if (hasItems && !Boolean.TRUE.equals(recursive)) {
+        if (itemRepository.existsByParentId(id) && !Boolean.TRUE.equals(recursive)) {
             throw new ConflictException("Directory %s is not empty and recursive is not allowed", id);
         }
 
@@ -138,7 +88,10 @@ public class DirectoryService {
             deleteDirectoriesInParent(id);
         }
 
-        directoryRepository.deleteById(id);
+        if (updateDirSizes) {
+            itemService.updateDirectorySize(item.getParentId(), item.getSize() * -1);
+        }
+        itemRepository.deleteById(id);
     }
 
     //region Delete directory
@@ -147,15 +100,15 @@ public class DirectoryService {
         var firstPage = PageRequest.of(0, 100);
 
         while (true) {
-            var fileIds = fileRepository.findFileIdsByDirectory_Id(directoryId,
-                                                                   firstPage);
+            var fileIds = itemRepository.findFileIdsByParentId(directoryId,
+                                                               firstPage);
 
             if (fileIds.isEmpty()) {
                 break;
             }
 
             for (UUID fileId : fileIds) {
-                fileService.deleteFile(fileId);
+                fileService.deleteFile(fileId, false);
             }
         }
     }
@@ -164,15 +117,15 @@ public class DirectoryService {
         var firstPage = PageRequest.of(0, 100);
 
         while (true) {
-            var dirIds = directoryRepository.findDirectoryIdsByParent_Id(parentId,
-                                                                         firstPage);
+            var dirIds = itemRepository.findDirectoryIdsByParentId(parentId,
+                                                                   firstPage);
 
             if (dirIds.isEmpty()) {
                 break;
             }
 
             for (UUID dirId : dirIds) {
-                deleteDirectory(dirId, true);
+                deleteDirectory(dirId, true, false);
             }
         }
     }
