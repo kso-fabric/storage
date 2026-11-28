@@ -20,6 +20,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -111,10 +112,19 @@ public class ItemService {
                            JsonNullable<UUID> parentId,
                            JsonNullable<UpdateMetadataRequest> additionalData) {
         if (parentId.isPresent()) {
-            var parId = parentId.get();
-            if (!itemRepository.existsDirectoryById(parId)
-                    && parId != null) {
-                throw new NotFoundException("Directory", parId);
+            var oldParentId = item.getParentId();
+            var newParentId = parentId.get();
+
+            if (!Objects.equals(oldParentId, newParentId)) {
+                if (newParentId != null
+                        && !itemRepository.existsDirectoryById(newParentId)) {
+                    throw new NotFoundException("Directory", newParentId);
+                }
+
+                // TODO Validate directory cycle
+
+                updateDirectorySize(oldParentId, -item.getSize());
+                updateDirectorySize(newParentId, item.getSize());
             }
         }
 
@@ -125,14 +135,13 @@ public class ItemService {
 
     @Transactional
     public void updateDirectorySize(UUID id, long diff) {
-        log.info("Updating directory size of {} by {}", id, diff);
-        if (id == null) {
-            log.info("Updating directory size process get to root");
+        if (id == null || diff == 0) {
             return;
         }
-        var dirEntity = itemRepository.findDirectoryById(id)
-                .orElseThrow(() -> new NotFoundException("Directory", id));
-        dirEntity.setSize(dirEntity.getSize() + diff);
-        updateDirectorySize(dirEntity.getParentId(), diff);
+
+        log.info("Updating directory size of {} by {}", id, diff);
+        if (itemRepository.updateDirectorySize(id, diff) == 0) {
+            throw new NotFoundException("Directory", id);
+        }
     }
 }

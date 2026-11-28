@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -107,6 +108,28 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
 
     @Query("SELECT COUNT(*) FROM ItemEntity f WHERE f.type = ItemTypeDb.FILE")
     long countFiles();
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            WITH RECURSIVE ancestors AS (
+                SELECT id, parent_id
+                FROM item
+                WHERE id = :id
+                    AND type = 'DIRECTORY'
+            
+                UNION
+            
+                SELECT i.id, i.parent_id
+                FROM item i
+                JOIN ancestors a ON i.id = a.parent_id
+                WHERE i.type = 'DIRECTORY'
+            )
+            UPDATE item
+            SET size = size + :diff
+            WHERE id IN (SELECT id FROM ancestors)
+            """, nativeQuery = true)
+    int updateDirectorySize(@Param("id") UUID id,
+                            @Param("diff") long diff);
 
     //endregion
 

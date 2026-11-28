@@ -64,6 +64,10 @@ public class DirectoryService {
     }
 
     public void deleteDirectory(UUID id, Boolean recursive) throws IOException {
+        deleteDirectory(id, recursive, true);
+    }
+
+    public void deleteDirectory(UUID id, Boolean recursive, boolean updateDirSizes) throws IOException {
         log.info("Deleting directory: {}", id);
 
         // TODO authorization
@@ -72,9 +76,8 @@ public class DirectoryService {
             throw new BadRequestException("Cannot delete root directory");
         }
 
-        if (!itemRepository.existsDirectoryById(id)) {
-            throw new NotFoundException("Directory", id);
-        }
+        var item = itemRepository.findDirectoryById(id)
+                .orElseThrow(() -> new NotFoundException("Directory", id));
 
         if (itemRepository.existsByParentId(id) && !Boolean.TRUE.equals(recursive)) {
             throw new ConflictException("Directory %s is not empty and recursive is not allowed", id);
@@ -85,10 +88,9 @@ public class DirectoryService {
             deleteDirectoriesInParent(id);
         }
 
-        var item = itemRepository.findDirectoryById(id)
-                .orElseThrow(() -> new NotFoundException("Directory", id));
-        itemService.updateDirectorySize(item.getParentId(), item.getSize() * -1);
-
+        if (updateDirSizes) {
+            itemService.updateDirectorySize(item.getParentId(), item.getSize() * -1);
+        }
         itemRepository.deleteById(id);
     }
 
@@ -123,7 +125,7 @@ public class DirectoryService {
             }
 
             for (UUID dirId : dirIds) {
-                deleteDirectory(dirId, true);
+                deleteDirectory(dirId, true, false);
             }
         }
     }

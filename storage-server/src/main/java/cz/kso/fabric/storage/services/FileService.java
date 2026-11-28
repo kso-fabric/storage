@@ -218,7 +218,7 @@ public class FileService {
                     .orElseThrow(() -> new NotFoundException("File", id));
 
             if (updateDirSizes) {
-                itemService.updateDirectorySize(fileEntity.getParentId(), fileEntity.getSize());
+                itemService.updateDirectorySize(fileEntity.getParentId(), fileEntity.getSize() * -1);
             }
 
             itemRepository.delete(fileEntity);
