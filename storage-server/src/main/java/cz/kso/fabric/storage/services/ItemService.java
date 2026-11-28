@@ -1,20 +1,20 @@
 package cz.kso.fabric.storage.services;
 
-import cz.kso.fabric.storage.api.model.ItemDTO;
-import cz.kso.fabric.storage.api.model.ItemListDTO;
-import cz.kso.fabric.storage.api.model.UpdateMetadataRequest;
+import cz.kso.fabric.storage.api.model.*;
 import cz.kso.fabric.storage.entities.ItemEntity;
 import cz.kso.fabric.storage.entities.MetadataEntity;
 import cz.kso.fabric.storage.entities.enums.ItemTypeDb;
+import cz.kso.fabric.storage.exceptions.BadRequestException;
 import cz.kso.fabric.storage.exceptions.ConflictException;
 import cz.kso.fabric.storage.exceptions.NotFoundException;
 import cz.kso.fabric.storage.mappers.ItemMapper;
 import cz.kso.fabric.storage.repositories.ItemRepository;
+import cz.kso.fabric.storage.services.filters.ItemFilter;
+import cz.kso.fabric.storage.services.filters.ItemSpecification;
 import cz.kso.fabric.storage.utils.MapperUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.openapitools.jackson.nullable.JsonNullable;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -32,28 +32,40 @@ public class ItemService {
     private final MapperUtils mapperUtils;
 
     @Transactional(readOnly = true)
-    public ItemListDTO listItems(UUID directoryId, ItemTypeDb type, Integer limit, Integer page) {
-        log.info("Listing items => type: {}, limit: {}, page: {}, directoryId: {}", type, limit, page, directoryId);
+    public ItemListDTO listItems(UUID directoryId,
+                                 ItemTypeDb type,
+                                 Integer limit,
+                                 Integer page) {
+        return listItems(new ItemFilter(directoryId, type, limit, page));
+    }
+
+    @Transactional(readOnly = true)
+    public ItemListDTO listItems(ItemFilter filter) {
+        log.info("Listing items => {}", filter);
+
         // TODO authorization
+
+        validateFilter(filter);
+
+        if (filter.directoryId() != null
+                && !itemRepository.existsDirectoryById(filter.directoryId())) {
+            throw new NotFoundException("Directory", filter.directoryId());
+        }
+
         var pageable = PageRequest.of(
-                page,
-                limit,
-                Sort.by(Sort.Order.asc("name"),
-                        Sort.Order.asc("id"))
+                filter.page(),
+                filter.limit(),
+                createSort(filter)
         );
 
-        Page<ItemEntity> items;
-        if (type == null) {
-            items = itemRepository.findByParentId(directoryId, pageable);
-        } else {
-            items = itemRepository.findByParentIdAndType(directoryId, type, pageable);
-        }
+        var items = itemRepository.findAll(ItemSpecification.from(filter), pageable);
 
         var resp = new ItemListDTO();
         resp.setTotal(items.getTotalElements());
         resp.setTotalPages((long) items.getTotalPages());
-        resp.setLimit(limit);
-        resp.setPage(page);
+        resp.setLimit(filter.limit());
+        resp.setPage(filter.page());
+
         for (var item : items) {
             resp.addItemsItem(ItemMapper.toDto(item));
         }
@@ -156,6 +168,69 @@ public class ItemService {
         }
     }
 
+    private Sort createSort(ItemFilter filter) {
+        var sort = filter.sort() == null
+                ? ItemSort.NAME
+                : filter.sort();
+
+        var direction = filter.order() == SortOrder.DESC
+                ? Sort.Direction.DESC
+                : Sort.Direction.ASC;
+
+        var property = switch (sort) {
+            case NAME -> "name";
+            case SIZE -> "size";
+            case CREATED_AT -> "createdAt";
+            case UPDATED_AT -> "updatedAt";
+            case TYPE -> "type";
+        };
+
+        return Sort.by(
+                new Sort.Order(direction, property),
+                Sort.Order.asc("id")
+        );
+    }
+
+    private void validateFilter(ItemFilter filter) {
+        if (filter.minSize() != null
+                && filter.minSize() < 0) {
+            throw new BadRequestException("Minimum size cannot be negative");
+        }
+
+        if (filter.maxSize() != null
+                && filter.maxSize() < 0) {
+            throw new BadRequestException("Maximum size cannot be negative");
+        }
+
+        if (filter.minSize() != null
+                && filter.maxSize() != null
+                && filter.minSize() > filter.maxSize()) {
+            throw new BadRequestException("Minimum size cannot exceed maximum size");
+        }
+
+        if (filter.createdFrom() != null
+                && filter.createdTo() != null
+                && filter.createdFrom().isAfter(filter.createdTo())) {
+            throw new BadRequestException("Invalid creation timestamp range");
+        }
+
+        if (filter.updatedFrom() != null
+                && filter.updatedTo() != null
+                && filter.updatedFrom().isAfter(filter.updatedTo())) {
+            throw new BadRequestException("Invalid modification timestamp range");
+        }
+
+        if (filter.limit() == null
+                || filter.limit() < 1
+                || filter.limit() > 1000) {
+            throw new BadRequestException("Invalid limit");
+        }
+
+        if (filter.page() == null || filter.page() < 0) {
+            throw new BadRequestException("Invalid page");
+        }
+    }
+
     private void validateName(ItemEntity item,
                               UUID parentId,
                               String name) {
@@ -180,9 +255,7 @@ public class ItemService {
         if (item.getType() == ItemTypeDb.DIRECTORY
                 && itemRepository.wouldCreateCycle(
                 item.getId(), parentId)) {
-            throw new ConflictException(
-                    "Cannot move directory into itself or its descendants"
-            );
+            throw new ConflictException("Cannot move directory into itself or its descendants");
         }
     }
 }

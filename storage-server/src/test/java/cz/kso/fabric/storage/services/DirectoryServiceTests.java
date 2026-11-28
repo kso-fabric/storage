@@ -1,302 +1,188 @@
 package cz.kso.fabric.storage.services;
 
-import cz.kso.fabric.storage.TestBase;
-import cz.kso.fabric.storage.api.model.CreateDirectoryRequest;
-import cz.kso.fabric.storage.api.model.ItemDTO;
-import cz.kso.fabric.storage.config.StorageProperties;
+import cz.kso.fabric.storage.api.model.ItemType;
+import cz.kso.fabric.storage.api.model.UpdateDirectoryRequest;
 import cz.kso.fabric.storage.exceptions.BadRequestException;
 import cz.kso.fabric.storage.exceptions.ConflictException;
 import cz.kso.fabric.storage.exceptions.NotFoundException;
-import cz.kso.fabric.storage.repositories.ItemRepository;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.openapitools.jackson.nullable.JsonNullable;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.UUID;
 
-public class DirectoryServiceTests extends TestBase {
-
-    @Autowired
-    private DirectoryService directoryService;
-
-    @Autowired
-    private FileService fileService;
-
-    @Autowired
-    private ItemRepository itemRepository;
-
-    @Autowired
-    private StorageProperties storageProperties;
-
-    private Path storageRoot;
-
-    @BeforeEach
-    void setUp() throws IOException {
-        storageRoot = Files.createTempDirectory("fabric-directory-test-");
-        storageProperties.setDiscRoot(storageRoot.toString());
-    }
-
-    @AfterEach
-    void tearDown() throws IOException {
-        try (var paths = Files.walk(storageRoot)) {
-            for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(path);
-            }
-        }
-    }
-
-    // region Create
+public class DirectoryServiceTests extends StorageServiceTestBase {
 
     @Test
-    void createDirectory_InRoot_ShouldCreate() {
-        var created = createDirectory("Root directory", null);
-
-        Assertions.assertNotNull(created.getId());
-        Assertions.assertEquals("Root directory", created.getName());
-        Assertions.assertTrue(itemRepository.existsDirectoryById(created.getId()));
+    void createDirectory_Root_PersistsDirectory() throws Exception {
+        var id = dir("a", null);
+        var dto = directories.getDirectory(id);
+        Assertions.assertEquals(ItemType.DIRECTORY, dto.getType());
+        Assertions.assertNull(dto.getParentId());
+        Assertions.assertNull(dto.getChecksum());
+        Assertions.assertNull(dto.getContentType());
+        size(id, 0);
     }
 
     @Test
-    void createDirectory_ChildDirectory_ShouldCreate() {
-        var parent = createDirectory("Parent", null);
-        var child = createDirectory("Child", parent.getId());
-
-        var entity = itemRepository.findDirectoryById(child.getId()).orElseThrow();
-
-        Assertions.assertEquals("Child", entity.getName());
-        Assertions.assertEquals(parent.getId(), entity.getParentId());
+    void createDirectory_Child_PersistsParent() throws Exception {
+        var a = dir("a", null);
+        var b = dir("b", a);
+        Assertions.assertEquals(a, directories.getDirectory(b).getParentId());
     }
 
     @Test
-    void createDirectory_ForUnknownParent_ShouldFail() {
-        UUID unknownId = UUID.randomUUID();
-
-        Assertions.assertThrows(NotFoundException.class, () -> createDirectory("Child", unknownId));
-    }
-
-    // endregion
-
-    // region Get
-
-    @Test
-    void getDirectory_ExistingDirectory_ShouldReturn() {
-        var created = createDirectory("Documents", null);
-
-        var result = directoryService.getDirectory(created.getId());
-
-        Assertions.assertEquals(created.getId(), result.getId());
-        Assertions.assertEquals("Documents", result.getName());
+    void createDirectory_UnknownParent_Rejects() throws Exception {
+        Assertions.assertThrows(NotFoundException.class, () -> dir("a", UUID.randomUUID()));
     }
 
     @Test
-    void getDirectory_ForUnknownId_ShouldFail() {
-        UUID unknownId = UUID.randomUUID();
-
-        Assertions.assertThrows(NotFoundException.class, () -> directoryService.getDirectory(unknownId));
-    }
-
-    // endregion
-
-    // region Delete recursive
-
-    @Test
-    void deleteDirectory_EmptyDirectoryRecursive_ShouldDelete() throws IOException {
-        var directory = createDirectory("Empty", null);
-
-        directoryService.deleteDirectory(directory.getId(), true);
-
-        Assertions.assertFalse(itemRepository.existsDirectoryById(directory.getId()));
+    void createDirectory_FileParent_Rejects() throws Exception {
+        var a = file("a", null, 1);
+        Assertions.assertThrows(NotFoundException.class, () -> dir("b", a));
     }
 
     @Test
-    void deleteDirectory_ForUnknownIdRecursive_ShouldFail() {
-        UUID unknownId = UUID.randomUUID();
-
-        Assertions.assertThrows(NotFoundException.class, () -> directoryService.deleteDirectory(unknownId, true));
+    void createDirectory_DuplicateName_Rejects() throws Exception {
+        dir("a", null);
+        Assertions.assertThrows(ConflictException.class, () -> dir("a", null));
     }
 
     @Test
-    void deleteDirectory_RootDeletionRecursive_ShouldReject() {
-        Assertions.assertThrows(BadRequestException.class, () -> directoryService.deleteDirectory(null, true));
+    void createDirectory_FileNameCollision_Rejects() throws Exception {
+        file("a", null, 1);
+        Assertions.assertThrows(ConflictException.class, () -> dir("a", null));
     }
 
     @Test
-    void deleteDirectory_FilesFromDatabaseAndDiskRecursive_ShouldDelete() throws IOException {
-
-        var directory = createDirectory("Files", null);
-
-        UUID firstFile = uploadFile(directory.getId(), "first.txt");
-        UUID secondFile = uploadFile(directory.getId(), "second.txt");
-
-        directoryService.deleteDirectory(directory.getId(), true);
-
-        assertFileDeleted(firstFile);
-        assertFileDeleted(secondFile);
-
-        Assertions.assertFalse(itemRepository.existsDirectoryById(directory.getId()));
+    void createDirectory_SameNameDifferentParents_Accepts() throws Exception {
+        var a = dir("a", null);
+        var b = dir("b", null);
+        Assertions.assertNotEquals(dir("x", a), dir("x", b));
     }
 
     @Test
-    void deleteDirectory_NestedDirectoriesAndFilesRecursive_ShouldDelete() throws IOException {
-
-        var root = createDirectory("Root", null);
-        var child = createDirectory("Child", root.getId());
-        var grandchild = createDirectory("Grandchild", child.getId());
-
-        UUID rootFile = uploadFile(root.getId(), "root.txt");
-        UUID childFile = uploadFile(child.getId(), "child.txt");
-        UUID grandchildFile = uploadFile(grandchild.getId(), "grandchild.txt");
-
-        directoryService.deleteDirectory(root.getId(), true);
-
-        for (UUID id : List.of(root.getId(), child.getId(), grandchild.getId())) {
-            Assertions.assertFalse(itemRepository.existsDirectoryById(id));
-        }
-
-        assertFileDeleted(rootFile);
-        assertFileDeleted(childFile);
-        assertFileDeleted(grandchildFile);
+    void getDirectory_FileId_Rejects() throws Exception {
+        var a = file("a", null, 1);
+        Assertions.assertThrows(NotFoundException.class, () -> directories.getDirectory(a));
     }
 
     @Test
-    void deleteDirectory_MoreThanOnePageOfFilesRecursive_ShouldDelete() throws IOException {
-
-        var directory = createDirectory("Many files", null);
-
-        List<UUID> fileIds = new ArrayList<>();
-
-        for (int i = 0; i < 105; i++) {
-            fileIds.add(uploadFile(directory.getId(), "file-" + i + ".txt"));
-        }
-
-        directoryService.deleteDirectory(directory.getId(), true);
-
-        Assertions.assertFalse(itemRepository.existsDirectoryById(directory.getId()));
-
-        for (UUID fileId : fileIds) {
-            assertFileDeleted(fileId);
-        }
+    void getDirectory_UnknownId_Rejects() throws Exception {
+        Assertions.assertThrows(NotFoundException.class, () -> directories.getDirectory(UUID.randomUUID()));
     }
 
     @Test
-    void deleteDirectory_MoreThanOnePageOfSubdirectoriesRecursive_ShouldDelete() throws IOException {
-        var parent = createDirectory("Parent", null);
-
-        List<UUID> childIds = new ArrayList<>();
-
-        for (int i = 0; i < 105; i++) {
-            var child = createDirectory("Child-" + i, parent.getId());
-            childIds.add(child.getId());
-        }
-
-        directoryService.deleteDirectory(parent.getId(), true);
-
-        Assertions.assertFalse(itemRepository.existsDirectoryById(parent.getId()));
-
-        for (UUID childId : childIds) {
-            Assertions.assertFalse(itemRepository.existsDirectoryById(childId));
-        }
+    void updateDirectory_SelfParent_Rejects() throws Exception {
+        var a = dir("a", null);
+        Assertions.assertThrows(ConflictException.class, () -> moveDirectory(a, a));
     }
 
     @Test
-    void deleteDirectory_SiblingDirectoriesRecursive_ShouldNotDelete() throws IOException {
-
-        var parent = createDirectory("Parent", null);
-        var first = createDirectory("First", parent.getId());
-        var second = createDirectory("Second", parent.getId());
-
-        UUID firstFile = uploadFile(first.getId(), "first.txt");
-        UUID secondFile = uploadFile(second.getId(), "second.txt");
-
-        directoryService.deleteDirectory(first.getId(), true);
-
-        Assertions.assertFalse(itemRepository.existsDirectoryById(first.getId()));
-        Assertions.assertTrue(itemRepository.existsDirectoryById(second.getId()));
-        Assertions.assertTrue(itemRepository.existsDirectoryById(parent.getId()));
-
-        assertFileDeleted(firstFile);
-
-        Assertions.assertTrue(itemRepository.existsFileById(secondFile));
-        Assertions.assertTrue(Files.exists(storageRoot.resolve(secondFile.toString())));
-    }
-
-    // endregion
-
-    //region Delete
-
-    @Test
-    void deleteDirectory_EmptyDirectory_ShouldDelete() throws IOException {
-        var directory = createDirectory("Empty", null);
-
-        directoryService.deleteDirectory(directory.getId(), false);
-
-        Assertions.assertFalse(itemRepository.existsDirectoryById(directory.getId()));
+    void updateDirectory_DescendantParent_Rejects() throws Exception {
+        var a = dir("a", null);
+        var b = dir("b", a);
+        var c = dir("c", b);
+        file("x", c, 5);
+        Assertions.assertThrows(ConflictException.class, () -> moveDirectory(a, c));
+        Assertions.assertNull(directories.getDirectory(a).getParentId());
+        size(a, 5);
     }
 
     @Test
-    void deleteDirectory_DirectoryWithFile_ShouldReject() throws IOException {
-        var fileName = "file.txt";
-        var directory = createDirectory("notEmpty", null);
-        var fileId = uploadFile(directory.getId(), fileName);
-
-        Assertions.assertTrue(Files.exists(Path.of(storageProperties.getDiscRoot(), fileId.toString())));
-
-        Assertions.assertThrows(ConflictException.class, () -> directoryService.deleteDirectory(directory.getId(), false));
-
-        Assertions.assertTrue(itemRepository.existsDirectoryById(directory.getId()));
-        Assertions.assertTrue(itemRepository.existsByParentIdAndName(directory.getId(), fileName));
-        Assertions.assertTrue(Files.exists(Path.of(storageProperties.getDiscRoot(), fileId.toString())));
+    void updateDirectory_FileParent_Rejects() throws Exception {
+        var a = dir("a", null);
+        var b = file("b", null, 1);
+        Assertions.assertThrows(NotFoundException.class, () -> moveDirectory(a, b));
     }
 
     @Test
-    void deleteDirectory_DirectoryWithDirectory_ShouldReject() {
-        var directory = createDirectory("notEmpty", null);
-        var dirIn = createDirectory("emptyIn", directory.getId());
-
-        Assertions.assertThrows(ConflictException.class, () -> directoryService.deleteDirectory(directory.getId(), false));
-
-        Assertions.assertTrue(itemRepository.existsDirectoryById(directory.getId()));
-        Assertions.assertTrue(itemRepository.existsDirectoryById(dirIn.getId()));
+    void updateDirectory_UnknownParent_Rejects() throws Exception {
+        var a = dir("a", null);
+        Assertions.assertThrows(NotFoundException.class, () -> moveDirectory(a, UUID.randomUUID()));
     }
 
-    //endregion
-
-    // region Helpers
-
-    private ItemDTO createDirectory(String name, UUID parentId) {
-        var request = new CreateDirectoryRequest();
-        request.setName(name);
-
-        if (parentId != null) {
-            request.setParentId(parentId);
-        }
-
-        return directoryService.createDirectory(request);
+    @Test
+    void updateDirectory_RenameCollision_Rejects() throws Exception {
+        var a = dir("a", null);
+        file("b", null, 1);
+        var r = new UpdateDirectoryRequest();
+        r.setName(JsonNullable.of("b"));
+        Assertions.assertThrows(ConflictException.class, () -> directories.updateDirectory(a, r));
+        Assertions.assertEquals("a", directories.getDirectory(a).getName());
     }
 
-    private UUID uploadFile(UUID directoryId, String name) throws IOException {
-        byte[] content = ("Content of " + name).getBytes(StandardCharsets.UTF_8);
-
-        var uploaded = fileService.uploadFile(name, directoryId, null, "text/plain", content.length, new ByteArrayInputStream(content));
-
-        return uploaded.getId();
+    @Test
+    void updateDirectory_MoveAndRename_AcceptsFinalCombination() throws Exception {
+        var a = dir("a", null);
+        var b = dir("b", null);
+        var x = dir("x", a);
+        dir("x", b);
+        var r = new UpdateDirectoryRequest();
+        r.setName(JsonNullable.of("y"));
+        r.setParentId(JsonNullable.of(b));
+        directories.updateDirectory(x, r);
+        Assertions.assertEquals(b, directories.getDirectory(x).getParentId());
+        Assertions.assertEquals("y", directories.getDirectory(x).getName());
     }
 
-    private void assertFileDeleted(UUID fileId) {
-        Assertions.assertFalse(itemRepository.existsFileById(fileId), "File still exists in database: " + fileId);
-
-        Assertions.assertFalse(Files.exists(storageRoot.resolve(fileId.toString())), "File still exists on disk: " + fileId);
+    @Test
+    void deleteDirectory_Empty_RemovesDirectory() throws Exception {
+        var a = dir("a", null);
+        directories.deleteDirectory(a, false);
+        absent(a);
     }
 
-    // endregion
+    @Test
+    void deleteDirectory_NonEmptyWithoutRecursive_Rejects() throws Exception {
+        var a = dir("a", null);
+        var x = file("x", a, 3);
+        Assertions.assertThrows(ConflictException.class, () -> directories.deleteDirectory(a, false));
+        Assertions.assertTrue(repository.existsById(x));
+        size(a, 3);
+    }
+
+    @Test
+    void deleteDirectory_ChildDirectoryWithoutRecursive_Rejects() throws Exception {
+        var a = dir("a", null);
+        dir("b", a);
+        Assertions.assertThrows(ConflictException.class, () -> directories.deleteDirectory(a, false));
+    }
+
+    @Test
+    void deleteDirectory_Root_Rejects() throws Exception {
+        Assertions.assertThrows(BadRequestException.class, () -> directories.deleteDirectory(null, true));
+    }
+
+    @Test
+    void deleteDirectory_UnknownId_Rejects() throws Exception {
+        Assertions.assertThrows(NotFoundException.class, () -> directories.deleteDirectory(UUID.randomUUID(), true));
+    }
+
+    @Test
+    void deleteDirectory_FileId_Rejects() throws Exception {
+        var a = file("a", null, 1);
+        Assertions.assertThrows(NotFoundException.class, () -> directories.deleteDirectory(a, true));
+    }
+
+    @Test
+    void deleteDirectory_MultiplePagesOfFiles_RemovesAll() throws Exception {
+        var a = dir("a", null);
+        var ids = new ArrayList<UUID>();
+        for (int i = 0; i < 105; i++) ids.add(file("f" + i, a, 1));
+        directories.deleteDirectory(a, true);
+        for (var id : ids) absent(id);
+        absent(a);
+    }
+
+    @Test
+    void deleteDirectory_MultiplePagesOfDirectories_RemovesAll() throws Exception {
+        var a = dir("a", null);
+        var ids = new ArrayList<UUID>();
+        for (int i = 0; i < 105; i++) ids.add(dir("d" + i, a));
+        directories.deleteDirectory(a, true);
+        for (var id : ids) absent(id);
+        absent(a);
+    }
 }

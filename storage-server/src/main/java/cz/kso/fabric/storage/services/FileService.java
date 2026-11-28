@@ -11,6 +11,7 @@ import cz.kso.fabric.storage.exceptions.InsufficientStorageException;
 import cz.kso.fabric.storage.exceptions.NotFoundException;
 import cz.kso.fabric.storage.mappers.ItemMapper;
 import cz.kso.fabric.storage.repositories.ItemRepository;
+import cz.kso.fabric.storage.services.filters.ItemFilter;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +48,10 @@ public class FileService {
 
     public ItemListDTO listFiles(UUID directoryId, Integer limit, Integer page) {
         return itemService.listItems(directoryId, ItemTypeDb.FILE, limit, page);
+    }
+
+    public ItemListDTO listFiles(ItemFilter filter) {
+        return itemService.listItems(filter);
     }
 
     public ItemDTO getFile(UUID id) {

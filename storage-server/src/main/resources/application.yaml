@@ -29,5 +29,5 @@ cz:
   kso:
     fabric:
       storage:
-        disc-root: "C:/Users/Jakub Anderle/IdeaProjects/storage/disc"
+        disc-root: "C:/Users/Jakub Anderle/IdeaProjects/kso/fabric/storage/disc"
         integrity-batch-size: 100

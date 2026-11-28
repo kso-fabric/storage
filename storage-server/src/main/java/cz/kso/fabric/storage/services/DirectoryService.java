@@ -10,6 +10,7 @@ import cz.kso.fabric.storage.exceptions.ConflictException;
 import cz.kso.fabric.storage.exceptions.NotFoundException;
 import cz.kso.fabric.storage.mappers.ItemMapper;
 import cz.kso.fabric.storage.repositories.ItemRepository;
+import cz.kso.fabric.storage.services.filters.ItemFilter;
 import cz.kso.fabric.storage.utils.MapperUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,10 @@ public class DirectoryService {
 
     public ItemListDTO listDirectories(UUID directoryId, Integer limit, Integer page) {
         return itemService.listItems(directoryId, ItemTypeDb.DIRECTORY, limit, page);
+    }
+
+    public ItemListDTO listDirectories(ItemFilter filter) {
+        return itemService.listItems(filter);
     }
 
     public ItemDTO getDirectory(UUID id) {

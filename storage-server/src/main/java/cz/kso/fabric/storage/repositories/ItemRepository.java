@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,7 +20,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 @Repository
-public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
+public interface ItemRepository extends JpaRepository<ItemEntity, UUID>, JpaSpecificationExecutor<ItemEntity> {
 
     //region Queries
 
@@ -41,14 +42,16 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
             SELECT f.id
             FROM ItemEntity f
             WHERE f.type = ItemTypeDb.FILE
-            """)
+            """
+    )
     Stream<UUID> streamAllFileIds();
 
     @Query("""
             SELECT new cz.kso.fabric.storage.repositories.projections.ItemSizeProjection(f.id, f.size)
             FROM ItemEntity f
             WHERE f.id IN :ids AND f.type = ItemTypeDb.FILE
-            """)
+            """
+    )
     List<ItemSizeProjection> findFileSizesByIds(@Param("ids") Collection<UUID> ids);
 
     @Query("""
@@ -57,7 +60,8 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
             WHERE item.type = :type
                 AND item.parentId IS NOT DISTINCT FROM :parentId
             ORDER BY item.id
-            """)
+            """
+    )
     List<UUID> findIdsByParentIdAndType(@Nullable @Param("parentId") UUID parentId,
                                         @Param("type") ItemTypeDb type, Pageable pageable);
 
@@ -78,6 +82,7 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
     boolean existsByParentIdAndNameAndIdNot(@Nullable UUID parentId, String name, UUID id);
 
     /// Has directory items.
+    ///
     /// @param parentId Tested directory.
     boolean existsByParentId(@Nullable UUID parentId);
 
@@ -96,23 +101,24 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
     }
 
     @Query(value = """
-        WITH RECURSIVE ancestors AS (
-            SELECT id, parent_id
-            FROM item
-            WHERE id = :parentId
-
-            UNION
-
-            SELECT i.id, i.parent_id
-            FROM item i
-            JOIN ancestors a ON i.id = a.parent_id
-        )
-        SELECT EXISTS (
-            SELECT 1
-            FROM ancestors
-            WHERE id = :id
-        )
-        """, nativeQuery = true)
+            WITH RECURSIVE ancestors AS (
+                SELECT id, parent_id
+                FROM item
+                WHERE id = :parentId
+            
+                UNION
+            
+                SELECT i.id, i.parent_id
+                FROM item i
+                JOIN ancestors a ON i.id = a.parent_id
+            )
+            SELECT EXISTS (
+                SELECT 1
+                FROM ancestors
+                WHERE id = :id
+            )
+            """, nativeQuery = true
+    )
     boolean wouldCreateCycle(@Param("id") UUID id,
                              @Param("parentId") UUID parentId);
 
@@ -124,7 +130,8 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
             SELECT COALESCE(SUM(f.size), 0)
             FROM ItemEntity f
             WHERE f.type = ItemTypeDb.FILE
-            """)
+            """
+    )
     long getTotalFileSize();
 
     @Query("SELECT COUNT(*) FROM ItemEntity f WHERE f.type = ItemTypeDb.FILE")
@@ -148,7 +155,8 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
             UPDATE item
             SET size = size + :diff
             WHERE id IN (SELECT id FROM ancestors)
-            """, nativeQuery = true)
+            """, nativeQuery = true
+    )
     int updateDirectorySize(@Param("id") UUID id,
                             @Param("diff") long diff);
 

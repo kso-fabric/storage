@@ -2,8 +2,9 @@ package cz.kso.fabric.storage.controllers;
 
 import cz.kso.fabric.storage.api.FileApi;
 import cz.kso.fabric.storage.api.model.*;
+import cz.kso.fabric.storage.entities.enums.ItemTypeDb;
 import cz.kso.fabric.storage.services.FileService;
-import jakarta.validation.constraints.Size;
+import cz.kso.fabric.storage.services.filters.ItemFilter;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
@@ -37,7 +38,7 @@ public class FileController implements FileApi {
     @Override
     public ResponseEntity<ItemListDTO> listFiles(@Nullable UUID directoryId,
                                                  @Nullable String name,
-                                                 @Nullable Set<@Size(min = 1, max = 100) String> tags,
+                                                 @Nullable Set<String> tags,
                                                  @Nullable Long minSize,
                                                  @Nullable Long maxSize,
                                                  @Nullable OffsetDateTime createdFrom,
@@ -48,7 +49,22 @@ public class FileController implements FileApi {
                                                  SortOrder order,
                                                  Integer limit,
                                                  Integer page) {
-        return ResponseEntity.ok(fileService.listFiles(directoryId, limit, page));
+        return ResponseEntity.ok(fileService.listFiles(new ItemFilter(
+                directoryId,
+                name,
+                tags,
+                minSize,
+                maxSize,
+                createdFrom,
+                createdTo,
+                updatedFrom,
+                updatedTo,
+                ItemTypeDb.FILE,
+                sort,
+                order,
+                limit,
+                page
+        )));
     }
 
     @Override
@@ -58,10 +74,10 @@ public class FileController implements FileApi {
 
     @Override
     public ResponseEntity<ItemDTO> uploadFile(String xFileName,
-                                                   Resource body,
-                                                   UUID xDirectoryId,
-                                                   String xContentSHA256,
-                                                   String xContentType) {
+                                              Resource body,
+                                              UUID xDirectoryId,
+                                              String xContentSHA256,
+                                              String xContentType) {
         try (InputStream input = body.getInputStream()) {
             return ResponseEntity
                     .status(HttpStatus.CREATED)
