@@ -2,15 +2,12 @@ package cz.kso.fabric.storage.controllers;
 
 import cz.kso.fabric.storage.api.DirectoryApi;
 import cz.kso.fabric.storage.api.model.*;
+import cz.kso.fabric.storage.entities.enums.ItemTypeDb;
 import cz.kso.fabric.storage.services.DirectoryService;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Size;
+import cz.kso.fabric.storage.services.filters.ItemFilter;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
@@ -31,7 +28,7 @@ public class DirectoryController implements DirectoryApi {
     @Override
     public ResponseEntity<ItemListDTO> listDirectory(@Nullable UUID directoryId,
                                                      @Nullable String name,
-                                                     @Nullable Set<@Size(min = 1, max = 100) String> tags,
+                                                     @Nullable Set<String> tags,
                                                      @Nullable Long minSize,
                                                      @Nullable Long maxSize,
                                                      @Nullable OffsetDateTime createdFrom,
@@ -42,7 +39,22 @@ public class DirectoryController implements DirectoryApi {
                                                      SortOrder order,
                                                      Integer limit,
                                                      Integer page) {
-        return ResponseEntity.ok(directoryService.listDirectories(directoryId, limit, page));
+        return ResponseEntity.ok(directoryService.listDirectories(new ItemFilter(
+                directoryId,
+                name,
+                tags,
+                minSize,
+                maxSize,
+                createdFrom,
+                createdTo,
+                updatedFrom,
+                updatedTo,
+                ItemTypeDb.DIRECTORY,
+                sort,
+                order,
+                limit,
+                page
+        )));
     }
 
     @Override
