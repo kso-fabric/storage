@@ -95,6 +95,27 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID> {
         return existsByIdAndType(id, ItemTypeDb.DIRECTORY);
     }
 
+    @Query(value = """
+        WITH RECURSIVE ancestors AS (
+            SELECT id, parent_id
+            FROM item
+            WHERE id = :parentId
+
+            UNION
+
+            SELECT i.id, i.parent_id
+            FROM item i
+            JOIN ancestors a ON i.id = a.parent_id
+        )
+        SELECT EXISTS (
+            SELECT 1
+            FROM ancestors
+            WHERE id = :id
+        )
+        """, nativeQuery = true)
+    boolean wouldCreateCycle(@Param("id") UUID id,
+                             @Param("parentId") UUID parentId);
+
     //endregion
 
     //region Calcs

@@ -444,6 +444,10 @@ class FileServiceTests extends TestBase {
             file.setChecksum("a".repeat(64));
             file.setMetadata(new MetadataEntity());
 
+            if (directory != null) {
+                itemRepository.updateDirectorySize(directory.getId(), file.getSize());
+            }
+
             entityManager.persist(file);
             entityManager.flush();
 

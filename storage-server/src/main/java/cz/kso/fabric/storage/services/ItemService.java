@@ -111,22 +111,33 @@ public class ItemService {
                            JsonNullable<String> name,
                            JsonNullable<UUID> parentId,
                            JsonNullable<UpdateMetadataRequest> additionalData) {
-        if (parentId.isPresent()) {
-            var oldParentId = item.getParentId();
-            var newParentId = parentId.get();
+        var oldParentId = item.getParentId();
+        var oldName = item.getName();
 
-            if (!Objects.equals(oldParentId, newParentId)) {
-                if (newParentId != null
-                        && !itemRepository.existsDirectoryById(newParentId)) {
-                    throw new NotFoundException("Directory", newParentId);
-                }
+        var newParentId = parentId.orElse(oldParentId);
+        var newName = name.orElse(oldName);
 
-                // TODO Validate directory cycle
+        boolean parentChanged = !Objects.equals(oldParentId, newParentId);
+        boolean nameChanged = !Objects.equals(oldName, newName);
 
-                updateDirectorySize(oldParentId, -item.getSize());
-                updateDirectorySize(newParentId, item.getSize());
-            }
+        // Validate changes
+
+        if (parentChanged) {
+            validateParent(item, newParentId);
         }
+
+        if (parentChanged || nameChanged) {
+            validateName(item, newParentId, newName);
+        }
+
+        // Update directory sizes
+
+        if (parentChanged) {
+            updateDirectorySize(oldParentId, -item.getSize());
+            updateDirectorySize(newParentId, item.getSize());
+        }
+
+        // Apply changes
 
         MapperUtils.applyIfPresent(name, item::setName);
         MapperUtils.applyIfPresent(parentId, item::setParentId);
@@ -142,6 +153,36 @@ public class ItemService {
         log.info("Updating directory size of {} by {}", id, diff);
         if (itemRepository.updateDirectorySize(id, diff) == 0) {
             throw new NotFoundException("Directory", id);
+        }
+    }
+
+    private void validateName(ItemEntity item,
+                              UUID parentId,
+                              String name) {
+        if (itemRepository.existsByParentIdAndNameAndIdNot(
+                parentId, name, item.getId())) {
+            throw new ConflictException(
+                    "Item with name '%s' already exists in %s",
+                    name, parentId
+            );
+        }
+    }
+
+    private void validateParent(ItemEntity item, UUID parentId) {
+        if (parentId == null) {
+            return;
+        }
+
+        if (!itemRepository.existsDirectoryById(parentId)) {
+            throw new NotFoundException("Directory", parentId);
+        }
+
+        if (item.getType() == ItemTypeDb.DIRECTORY
+                && itemRepository.wouldCreateCycle(
+                item.getId(), parentId)) {
+            throw new ConflictException(
+                    "Cannot move directory into itself or its descendants"
+            );
         }
     }
 }

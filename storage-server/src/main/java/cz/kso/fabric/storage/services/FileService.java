@@ -68,7 +68,6 @@ public class FileService {
         return ItemMapper.toDto(fileEntity);
     }
 
-    @Transactional
     public ItemDTO uploadFile(String fileName,
                               UUID directoryId,
                               String sha256,
@@ -97,7 +96,6 @@ public class FileService {
         return ItemMapper.toDto(fileEntity);
     }
 
-    @Transactional(rollbackFor = IOException.class)
     public void updateFileContent(UUID id,
                                   String sha256,
                                   String contentType,
