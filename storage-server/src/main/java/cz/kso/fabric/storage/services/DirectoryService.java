@@ -28,7 +28,6 @@ public class DirectoryService {
     private final ItemRepository itemRepository;
     private final ItemService itemService;
     private final FileService fileService;
-    private final MapperUtils mapperUtils;
 
     public ItemListDTO listDirectories(UUID directoryId, Integer limit, Integer page) {
         return itemService.listItems(directoryId, ItemTypeDb.DIRECTORY, limit, page);
@@ -56,9 +55,10 @@ public class DirectoryService {
         var dirEntity = itemRepository.findDirectoryById(id)
                 .orElseThrow(() -> new NotFoundException("Directory", id));
 
-        MapperUtils.applyIfPresent(request.getName(), dirEntity::setName);
-        MapperUtils.applyIfPresent(request.getParentId(), dirEntity::setParentId);
-        mapperUtils.updateIfPresent(request.getAdditionalData(), dirEntity);
+        itemService.updateItem(dirEntity,
+                               request.getName(),
+                               request.getParentId(),
+                               request.getAdditionalData());
 
         return ItemMapper.toDto(dirEntity);
     }
@@ -85,6 +85,10 @@ public class DirectoryService {
             deleteDirectoriesInParent(id);
         }
 
+        var item = itemRepository.findDirectoryById(id)
+                .orElseThrow(() -> new NotFoundException("Directory", id));
+        itemService.updateDirectorySize(item.getParentId(), item.getSize() * -1);
+
         itemRepository.deleteById(id);
     }
 
@@ -102,7 +106,7 @@ public class DirectoryService {
             }
 
             for (UUID fileId : fileIds) {
-                fileService.deleteFile(fileId);
+                fileService.deleteFile(fileId, false);
             }
         }
     }

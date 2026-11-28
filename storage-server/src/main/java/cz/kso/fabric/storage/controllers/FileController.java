@@ -48,7 +48,7 @@ public class FileController implements FileApi {
                                                  SortOrder order,
                                                  Integer limit,
                                                  Integer page) {
-        return ResponseEntity.ok(fileService.listFiles(directoryId, limit, limit));
+        return ResponseEntity.ok(fileService.listFiles(directoryId, limit, page));
     }
 
     @Override

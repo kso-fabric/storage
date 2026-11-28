@@ -2,6 +2,7 @@ package cz.kso.fabric.storage.services;
 
 import cz.kso.fabric.storage.api.model.ItemDTO;
 import cz.kso.fabric.storage.api.model.ItemListDTO;
+import cz.kso.fabric.storage.api.model.UpdateMetadataRequest;
 import cz.kso.fabric.storage.entities.ItemEntity;
 import cz.kso.fabric.storage.entities.MetadataEntity;
 import cz.kso.fabric.storage.entities.enums.ItemTypeDb;
@@ -9,8 +10,10 @@ import cz.kso.fabric.storage.exceptions.ConflictException;
 import cz.kso.fabric.storage.exceptions.NotFoundException;
 import cz.kso.fabric.storage.mappers.ItemMapper;
 import cz.kso.fabric.storage.repositories.ItemRepository;
+import cz.kso.fabric.storage.utils.MapperUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -25,6 +28,7 @@ import java.util.UUID;
 public class ItemService {
 
     private final ItemRepository itemRepository;
+    private final MapperUtils mapperUtils;
 
     @Transactional(readOnly = true)
     public ItemListDTO listItems(UUID directoryId, ItemTypeDb type, Integer limit, Integer page) {
@@ -48,6 +52,7 @@ public class ItemService {
         resp.setTotal(items.getTotalElements());
         resp.setTotalPages((long) items.getTotalPages());
         resp.setLimit(limit);
+        resp.setPage(page);
         for (var item : items) {
             resp.addItemsItem(ItemMapper.toDto(item));
         }
@@ -85,11 +90,8 @@ public class ItemService {
             throw new NotFoundException("Directory", parentId);
         }
 
-        if (itemRepository.existsByParentIdAndNameAndType(parentId, name, type)) {
-            throw new ConflictException("%s with name '%s' already exists in %s",
-                                        type.name(),
-                                        name,
-                                        parentId);
+        if (itemRepository.existsByParentIdAndName(parentId, name)) {
+            throw new ConflictException("Item with name '%s' already exists in %s", name, parentId);
         }
 
         var item = new ItemEntity();
@@ -101,5 +103,36 @@ public class ItemService {
         item.setMetadata(new MetadataEntity());
 
         return item;
+    }
+
+    @Transactional
+    public void updateItem(ItemEntity item,
+                           JsonNullable<String> name,
+                           JsonNullable<UUID> parentId,
+                           JsonNullable<UpdateMetadataRequest> additionalData) {
+        if (parentId.isPresent()) {
+            var parId = parentId.get();
+            if (!itemRepository.existsDirectoryById(parId)
+                    && parId != null) {
+                throw new NotFoundException("Directory", parId);
+            }
+        }
+
+        MapperUtils.applyIfPresent(name, item::setName);
+        MapperUtils.applyIfPresent(parentId, item::setParentId);
+        mapperUtils.updateIfPresent(additionalData, item);
+    }
+
+    @Transactional
+    public void updateDirectorySize(UUID id, long diff) {
+        log.info("Updating directory size of {} by {}", id, diff);
+        if (id == null) {
+            log.info("Updating directory size process get to root");
+            return;
+        }
+        var dirEntity = itemRepository.findDirectoryById(id)
+                .orElseThrow(() -> new NotFoundException("Directory", id));
+        dirEntity.setSize(dirEntity.getSize() + diff);
+        updateDirectorySize(dirEntity.getParentId(), diff);
     }
 }

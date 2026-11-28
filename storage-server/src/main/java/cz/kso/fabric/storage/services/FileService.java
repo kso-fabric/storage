@@ -11,7 +11,6 @@ import cz.kso.fabric.storage.exceptions.InsufficientStorageException;
 import cz.kso.fabric.storage.exceptions.NotFoundException;
 import cz.kso.fabric.storage.mappers.ItemMapper;
 import cz.kso.fabric.storage.repositories.ItemRepository;
-import cz.kso.fabric.storage.utils.MapperUtils;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,7 +42,6 @@ public class FileService {
     private final ItemRepository itemRepository;
     private final ItemService itemService;
     private final StorageService storageService;
-    private final MapperUtils mapperUtils;
     private final EntityManager entityManager;
     private final TransactionTemplate transactionTemplate;
 
@@ -62,17 +60,10 @@ public class FileService {
         var fileEntity = itemRepository.findFileById(id)
                 .orElseThrow(() -> new NotFoundException("File", id));
 
-        if (request.getParentId().isPresent()) {
-            var parentId = request.getParentId().get();
-            if (!itemRepository.existsDirectoryById(parentId)
-                    && parentId != null) {
-                throw new NotFoundException("Directory", parentId);
-            }
-        }
-
-        MapperUtils.applyIfPresent(request.getName(), fileEntity::setName);
-        MapperUtils.applyIfPresent(request.getParentId(), fileEntity::setParentId);
-        mapperUtils.updateIfPresent(request.getAdditionalData(), fileEntity);
+        itemService.updateItem(fileEntity,
+                               request.getName(),
+                               request.getParentId(),
+                               request.getAdditionalData());
 
         return ItemMapper.toDto(fileEntity);
     }
@@ -90,15 +81,14 @@ public class FileService {
             throw new InsufficientStorageException();
         }
 
-        var fileEntity = itemService.createItem(fileName,
-                                                directoryId,
-                                                ItemTypeDb.FILE);
-        fileEntity.setContentType(contentType);
+        var fileEntity = itemService.createItem(fileName, directoryId, ItemTypeDb.FILE);
 
         var path = getFilePath(fileEntity);
         writeFile(fileEntity, path, sha256, input);
+        fileEntity.setContentType(contentType);
 
         transactionTemplate.executeWithoutResult(_ -> {
+            itemService.updateDirectorySize(directoryId, fileEntity.getSize());
             entityManager.persist(fileEntity);
             entityManager.flush();
         });
@@ -155,6 +145,9 @@ public class FileService {
             transactionTemplate.executeWithoutResult(_ -> {
                 var entity = itemRepository.findFileById(id)
                         .orElseThrow(() -> new NotFoundException("File", id));
+
+                long diff = newContent.getSize() - entity.getSize();
+                itemService.updateDirectorySize(entity.getParentId(), diff);
 
                 entity.setChecksum(newContent.getChecksum());
                 entity.setSize(newContent.getSize());
@@ -214,11 +207,19 @@ public class FileService {
     }
 
     public void deleteFile(UUID id) throws IOException {
-        log.info("Deleting file: {}", id);
+        deleteFile(id, true);
+    }
+
+    public void deleteFile(UUID id, boolean updateDirSizes) throws IOException {
+        log.info("Deleting file: {} updating dir sizes: {}", id, updateDirSizes);
 
         transactionTemplate.executeWithoutResult(_ -> {
             var fileEntity = itemRepository.findFileById(id)
                     .orElseThrow(() -> new NotFoundException("File", id));
+
+            if (updateDirSizes) {
+                itemService.updateDirectorySize(fileEntity.getParentId(), fileEntity.getSize());
+            }
 
             itemRepository.delete(fileEntity);
         });
