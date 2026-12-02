@@ -14,15 +14,18 @@
     <packaging>pom</packaging>
 
     <properties>
-        <revision>0.2.2</revision>
+        <revision>0.2.3</revision>
+        <api.version>0.2.2</api.version>
         <java.version>25</java.version>
         <openapi-generator.version>7.26.0</openapi-generator.version>
         <flatten-maven-plugin.version>1.7.3</flatten-maven-plugin.version>
 
-        <api.path>api/storageapi.yaml</api.path>
+        <api.path>https://kso-fabric.github.io/docs/openapi/storage/${api.version}/openapi.yaml</api.path>
         <server.package>cz.kso.fabric.storage.api</server.package>
         <client.package>cz.kso.fabric.storage.client</client.package>
         <client.name>Storage API</client.name>
+
+        <service-info.version>1.0.1</service-info.version>
     </properties>
 
     <modules>

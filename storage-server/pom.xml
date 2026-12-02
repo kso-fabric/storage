@@ -10,7 +10,17 @@
     </parent>
     <artifactId>storage-server</artifactId>
 
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
+
     <dependencies>
+        <dependency>
+            <groupId>cz.kso.fabric</groupId>
+            <artifactId>service-info-spring-boot-starter</artifactId>
+            <version>${service-info.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
@@ -99,6 +109,18 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>cz.kso.fabric</groupId>
+                <artifactId>service-info-maven-plugin</artifactId>
+                <version>${service-info.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>generate-revision</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
 
             <!-- OpenApi generator -->
             <plugin>
