@@ -148,7 +148,7 @@
                         <configuration>
                             <inputSpec>${api.path}</inputSpec>
                             <generatorName>spring</generatorName>
-                            <configurationFile>${api.config}</configurationFile>
+                            <configurationFile>${project.basedir}/${api.config}</configurationFile>
                             <configOptions>
                                 <interfaceOnly>true</interfaceOnly>
                                 <useSpringBoot4>true</useSpringBoot4>

@@ -19,7 +19,7 @@ import org.springframework.web.client.RestClient;
         prefix = "cz.kso.fabric.storage",
         name = "base-path"
 )
-public class StorageClientConfiguration {
+public class StorageClientAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
