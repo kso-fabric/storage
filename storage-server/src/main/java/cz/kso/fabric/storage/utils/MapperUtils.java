@@ -1,16 +1,15 @@
 package cz.kso.fabric.storage.utils;
 
+import cz.kso.fabric.common.exceptions.BadRequestException;
 import cz.kso.fabric.storage.api.model.UpdateMetadataRequest;
 import cz.kso.fabric.storage.api.model.UpdateTagItem;
 import cz.kso.fabric.storage.entities.ItemEntity;
 import cz.kso.fabric.storage.entities.MetadataEntity;
 import cz.kso.fabric.storage.entities.TagEntity;
-import cz.kso.fabric.storage.exceptions.BadRequestException;
 import cz.kso.fabric.storage.repositories.TagRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.openapitools.jackson.nullable.JsonNullable;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;

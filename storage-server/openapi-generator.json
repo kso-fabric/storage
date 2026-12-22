@@ -1,0 +1,17 @@
+{
+  "schemaImplements": {
+    "CreateDirectoryRequest": "cz.kso.fabric.common.api.CreateRequest",
+
+    "UpdateDirectoryRequest": "cz.kso.fabric.common.api.UpdateRequest",
+    "UpdateFileRequest": "cz.kso.fabric.common.api.UpdateRequest",
+    "UpdateMetadataRequest": "cz.kso.fabric.common.api.UpdateRequest",
+
+    "ItemDTO": [
+      "cz.kso.fabric.common.api.Identifiable<java.util.UUID>",
+      "cz.kso.fabric.common.api.Timestamped<java.time.OffsetDateTime>",
+      "cz.kso.fabric.common.api.Named"
+    ],
+
+    "ItemListDTO": "cz.kso.fabric.common.api.ListDTO<ItemDTO>"
+  }
+}
