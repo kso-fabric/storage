@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   release:
-    uses: kso-fabric/ci/.github/workflows/maven-release.yml@v1.1.0
+    uses: kso-fabric/ci/.github/workflows/maven-release.yml@latest
     with:
       publish-docker: true
       maven-modules: ':storage-parent,:storage-client'

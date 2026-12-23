@@ -11,4 +11,4 @@ permissions:
 
 jobs:
   validate:
-    uses: kso-fabric/ci/.github/workflows/maven-validate.yml@v1.1.0
+    uses: kso-fabric/ci/.github/workflows/maven-validate.yml@latest
