@@ -1,8 +1,8 @@
 package cz.kso.fabric.storage.services;
 
+import cz.kso.fabric.common.exceptions.BadRequestException;
+import cz.kso.fabric.common.exceptions.NotFoundException;
 import cz.kso.fabric.storage.api.model.UpdateFileRequest;
-import cz.kso.fabric.storage.exceptions.BadRequestException;
-import cz.kso.fabric.storage.exceptions.NotFoundException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.openapitools.jackson.nullable.JsonNullable;
