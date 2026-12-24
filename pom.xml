@@ -14,7 +14,7 @@
     <packaging>pom</packaging>
 
     <properties>
-        <revision>0.2.5</revision>
+        <revision>0.2.6</revision>
         <api.version>0.2.2</api.version>
         <java.version>25</java.version>
         <openapi-generator.version>7.26.0</openapi-generator.version>
