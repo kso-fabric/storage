@@ -18,7 +18,7 @@ public class TemporaryFileCleanupTask {
 
     private final StorageProperties storageProperties;
 
-    @Scheduled(cron = "${storage.temp-cleanup-cron:0 0 6 * * *}")
+    @Scheduled(cron = "${cz.kso.fabric.storage.temp-cleanup-cron:0 0 6 * * *}")
     public void cleanup() throws IOException {
         var root = Path.of(storageProperties.getTempDiscRoot());
         var threshold = Instant.now().minus(storageProperties.getTempRetention());

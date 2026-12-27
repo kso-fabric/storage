@@ -49,9 +49,9 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID>, JpaSpec
 
     @Query("""
             SELECT new cz.kso.fabric.storage.repositories.projections.ItemIdNameProjection(
-                        f.id, f.name, CASE WHEN f.type = ItemTypeDb.FILE THEN true ELSE false END)
-            FROM ItemEntity f
-            WHERE f.type = ItemTypeDb.FILE AND f.parentId = :id
+                        i.id, i.name, CASE WHEN i.type = ItemTypeDb.FILE THEN true ELSE false END)
+            FROM ItemEntity i
+            WHERE i.parentId = :id
             """
     )
     Stream<ItemIdNameProjection> streamItemIdsAndNamesByParentId(UUID id);

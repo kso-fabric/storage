@@ -121,9 +121,10 @@ public class DirectoryService {
         // TODO authorization
 
         var zipFile = Path.of(storageProperties.getTempDiscRoot(), UUID.randomUUID() + ".tmp").toFile();
-        try (var zip = new ZipOutputStream(Files.newOutputStream(zipFile.toPath()))) {
-            compressDirectory(id, zip, useIds, "");
-
+        try {
+            try (var zip = new ZipOutputStream(Files.newOutputStream(zipFile.toPath()))) {
+                compressDirectory(id, zip, useIds, "");
+            }
             return new DirectoryDownload(item.getName() + ".zip",
                                          zipFile.toPath(),
                                          zipFile.length(),
@@ -189,6 +190,9 @@ public class DirectoryService {
             while (iterator.hasNext()) {
                 var item = iterator.next();
                 var itemName = useIds ? item.id().toString() : item.name();
+                if (!useIds) {
+                    validateZipEntryName(itemName);
+                }
                 var entryPath = parentPath + itemName;
 
                 if (item.isFile()) {
@@ -222,6 +226,19 @@ public class DirectoryService {
             throw new RuntimeException(e);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
+
+    private static void validateZipEntryName(String name) {
+        if (name.isBlank()
+                || name.equals(".")
+                || name.equals("..")
+                || name.contains("/")
+                || name.contains("\\")
+                || name.contains(":")
+                || name.indexOf('\0') >= 0) {
+            throw new ConflictException(
+                    "Invalid ZIP entry name: %s", name);
         }
     }
 
