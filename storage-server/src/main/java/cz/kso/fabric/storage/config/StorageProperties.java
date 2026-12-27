@@ -8,6 +8,8 @@ import lombok.Setter;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.Duration;
+
 @Getter
 @Setter
 @Configuration
@@ -16,6 +18,9 @@ import org.springframework.validation.annotation.Validated;
 public class StorageProperties {
 
     private String discRoot;
+    private String tempDiscRoot;
+    private Duration tempRetention = Duration.ofHours(24);
+    private String tempCleanupCron = "0 0 6 * * *";
 
     @Min(1)
     private int integrityBatchSize = 100;

@@ -49,7 +49,7 @@ public class ItemService {
 
         if (filter.directoryId() != null
                 && !itemRepository.existsDirectoryById(filter.directoryId())) {
-            throw new NotFoundException("Directory", filter.directoryId());
+            throw new NotFoundException(filter.directoryId(), "Directory");
         }
 
         var pageable = PageRequest.of(
@@ -80,10 +80,10 @@ public class ItemService {
         ItemEntity item;
         if (type == null) {
             item = itemRepository.findById(id)
-                    .orElseThrow(() -> new NotFoundException("Any", id));
+                    .orElseThrow(() -> new NotFoundException(id, "Any"));
         } else {
             item = itemRepository.findByIdAndType(id, type)
-                    .orElseThrow(() -> new NotFoundException(type.name(), id));
+                    .orElseThrow(() -> new NotFoundException(id, type.name()));
         }
 
         return ItemMapper.toDto(item);
@@ -100,7 +100,7 @@ public class ItemService {
         }
 
         if (parentId != null && !itemRepository.existsDirectoryById(parentId)) {
-            throw new NotFoundException("Directory", parentId);
+            throw new NotFoundException(parentId, "Directory");
         }
 
         if (itemRepository.existsByParentIdAndName(parentId, name)) {
@@ -164,7 +164,7 @@ public class ItemService {
 
         log.info("Updating directory size of {} by {}", id, diff);
         if (itemRepository.updateDirectorySize(id, diff) == 0) {
-            throw new NotFoundException("Directory", id);
+            throw new NotFoundException(id, "Directory");
         }
     }
 
@@ -249,7 +249,7 @@ public class ItemService {
         }
 
         if (!itemRepository.existsDirectoryById(parentId)) {
-            throw new NotFoundException("Directory", parentId);
+            throw new NotFoundException(parentId, "Directory");
         }
 
         if (item.getType() == ItemTypeDb.DIRECTORY

@@ -63,7 +63,7 @@ public class FileService {
         log.info("Updating file: {}", id);
         // TODO authorization
         var fileEntity = itemRepository.findFileById(id)
-                .orElseThrow(() -> new NotFoundException("File", id));
+                .orElseThrow(() -> new NotFoundException(id, "File"));
 
         itemService.updateItem(fileEntity,
                                request.getName(),
@@ -113,7 +113,7 @@ public class FileService {
         }
 
         var fileEntity = itemRepository.findFileById(id)
-                .orElseThrow(() -> new NotFoundException("File", id));
+                .orElseThrow(() -> new NotFoundException(id, "File"));
 
         var origPath = getFilePath(fileEntity);
         var tempPath = Files.createTempFile(origPath.getParent(), id + "-", ".tmp");
@@ -147,7 +147,7 @@ public class FileService {
             // The transaction is committed before executeWithoutResult returns.
             transactionTemplate.executeWithoutResult(_ -> {
                 var entity = itemRepository.findFileById(id)
-                        .orElseThrow(() -> new NotFoundException("File", id));
+                        .orElseThrow(() -> new NotFoundException(id, "File"));
 
                 long diff = newContent.getSize() - entity.getSize();
                 itemService.updateDirectorySize(entity.getParentId(), diff);
@@ -218,7 +218,7 @@ public class FileService {
 
         transactionTemplate.executeWithoutResult(_ -> {
             var fileEntity = itemRepository.findFileById(id)
-                    .orElseThrow(() -> new NotFoundException("File", id));
+                    .orElseThrow(() -> new NotFoundException(id, "File"));
 
             if (updateDirSizes) {
                 itemService.updateDirectorySize(fileEntity.getParentId(), fileEntity.getSize() * -1);
