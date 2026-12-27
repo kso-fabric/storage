@@ -14,8 +14,8 @@
     <packaging>pom</packaging>
 
     <properties>
-        <revision>0.2.6</revision>
-        <api.version>0.2.2</api.version>
+        <revision>0.3.1</revision>
+        <api.version>0.3.1</api.version>
         <java.version>25</java.version>
         <openapi-generator.version>7.26.0</openapi-generator.version>
         <flatten-maven-plugin.version>1.7.3</flatten-maven-plugin.version>
@@ -28,7 +28,7 @@
 
         <service-info.version>1.0.2</service-info.version>
         <common-api.version>1.0.0</common-api.version>
-        <common-exceptions.version>1.0.0</common-exceptions.version>
+        <common-exceptions.version>2.0.0</common-exceptions.version>
     </properties>
 
     <modules>

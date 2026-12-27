@@ -2,16 +2,23 @@ package cz.kso.fabric.storage.controllers;
 
 import cz.kso.fabric.storage.api.DirectoryApi;
 import cz.kso.fabric.storage.api.model.*;
+import cz.kso.fabric.storage.controllers.interceptors.TemporaryFileInterceptor;
 import cz.kso.fabric.storage.entities.enums.ItemTypeDb;
 import cz.kso.fabric.storage.services.DirectoryService;
 import cz.kso.fabric.storage.services.filters.ItemFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.Set;
 import java.util.UUID;
@@ -20,9 +27,11 @@ import java.util.UUID;
 public class DirectoryController implements DirectoryApi {
 
     private final DirectoryService directoryService;
+    private final HttpServletRequest request;
 
-    public DirectoryController(DirectoryService directoryService) {
+    public DirectoryController(DirectoryService directoryService, HttpServletRequest request) {
         this.directoryService = directoryService;
+        this.request = request;
     }
 
     @Override
@@ -82,5 +91,24 @@ public class DirectoryController implements DirectoryApi {
             throw new UncheckedIOException(e);
         }
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Resource> downloadDirectory(UUID id, Boolean useIds) {
+        var zipDownload = directoryService.prepareDownload(id, Boolean.TRUE.equals(useIds));
+
+        request.setAttribute(TemporaryFileInterceptor.TEMP_FILE,
+                             zipDownload.path());
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.valueOf("application/zip"))
+                .contentLength(zipDownload.size())
+                .header("Content-Digest", zipDownload.contentDigest())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(zipDownload.name(), StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .body(zipDownload.resource());
     }
 }

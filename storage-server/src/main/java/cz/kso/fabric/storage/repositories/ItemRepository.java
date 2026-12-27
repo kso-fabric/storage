@@ -2,6 +2,7 @@ package cz.kso.fabric.storage.repositories;
 
 import cz.kso.fabric.storage.entities.ItemEntity;
 import cz.kso.fabric.storage.entities.enums.ItemTypeDb;
+import cz.kso.fabric.storage.repositories.projections.ItemIdNameProjection;
 import cz.kso.fabric.storage.repositories.projections.ItemSizeProjection;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,15 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID>, JpaSpec
             """
     )
     Stream<UUID> streamAllFileIds();
+
+    @Query("""
+            SELECT new cz.kso.fabric.storage.repositories.projections.ItemIdNameProjection(
+                        f.id, f.name, CASE WHEN f.type = ItemTypeDb.FILE THEN true ELSE false END)
+            FROM ItemEntity f
+            WHERE f.type = ItemTypeDb.FILE AND f.parentId = :id
+            """
+    )
+    Stream<ItemIdNameProjection> streamItemIdsAndNamesByParentId(UUID id);
 
     @Query("""
             SELECT new cz.kso.fabric.storage.repositories.projections.ItemSizeProjection(f.id, f.size)
@@ -105,9 +115,9 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID>, JpaSpec
                 SELECT id, parent_id
                 FROM item
                 WHERE id = :parentId
-            
+
                 UNION
-            
+
                 SELECT i.id, i.parent_id
                 FROM item i
                 JOIN ancestors a ON i.id = a.parent_id
@@ -144,9 +154,9 @@ public interface ItemRepository extends JpaRepository<ItemEntity, UUID>, JpaSpec
                 FROM item
                 WHERE id = :id
                     AND type = 'DIRECTORY'
-            
+
                 UNION
-            
+
                 SELECT i.id, i.parent_id
                 FROM item i
                 JOIN ancestors a ON i.id = a.parent_id
