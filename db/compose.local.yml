@@ -1,0 +1,59 @@
+name: storage-local
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  storage:
+    image: ghcr.io/kso-fabric/storage:v0.3.1
+    restart: unless-stopped
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    ports:
+      - "127.0.0.1:8081:8080"
+
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/storage
+      SPRING_LIQUIBASE_URL: jdbc:postgresql://postgres:5432/storage
+
+    command:
+      - "--cz.kso.fabric.storage.disc-root=/data/storage"
+
+    volumes:
+      - "C:/Users/Jakub/.fabric/storage/disc:/data/storage"
+
+  storage-gui:
+    image: ghcr.io/kso-fabric/storage-gui:v0.1.4
+    restart: unless-stopped
+
+    depends_on:
+      - storage
+
+    ports:
+      - "127.0.0.1:8082:80"
+
+    environment:
+      STORAGE_API_TARGET: http://storage:8080
+
+volumes:
+  postgres_data:
+  storage_data:
