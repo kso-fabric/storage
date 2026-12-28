@@ -4,6 +4,7 @@ import cz.kso.fabric.storage.client.DirectoryApi;
 import cz.kso.fabric.storage.client.FileApi;
 import cz.kso.fabric.storage.client.ItemApi;
 import cz.kso.fabric.storage.client.StorageApi;
+import cz.kso.fabric.storage.client.converters.FileHttpMessageConverter;
 import cz.kso.fabric.storage.client.invoker.ApiClient;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -28,6 +29,9 @@ public class StorageClientAutoConfiguration {
                                       RestClientSsl ssl) {
         var basePath = properties.basePath();
         var restClientBuilder = builder.clone();
+
+        restClientBuilder.configureMessageConverters(
+                x -> x.addCustomConverter(new FileHttpMessageConverter()));
 
         if (properties.username() != null || properties.password() != null) {
             if (properties.username() == null || properties.password() == null) {
